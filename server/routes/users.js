@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import Alumni from '../models/Alumni.js';
 import { requireAdmin } from '../middleware/auth.js';
+import { passwordHint, validPassword } from '../validators/credentials.js';
 
 const router = Router();
 
@@ -12,7 +13,7 @@ router.post('/admins', requireAdmin, async (req, res, next) => {
     const { name, email, password } = req.body;
     if (typeof name !== 'string' || name.trim().length < 2 || name.trim().length > 80) return res.status(400).json({ message: 'Enter a name between 2 and 80 characters.' });
     if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || email.length > 254) return res.status(400).json({ message: 'Enter a valid email address.' });
-    if (typeof password !== 'string' || password.length < 10 || password.length > 128 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) return res.status(400).json({ message: 'Password must be 10–128 characters and include uppercase, lowercase, and a number.' });
+    if (!validPassword(password)) return res.status(400).json({ message: passwordHint });
     const normalizedEmail = email.trim().toLowerCase();
     if (await User.exists({ email: normalizedEmail })) return res.status(409).json({ message: 'An account with this email already exists.' });
     const user = await User.create({ name: name.trim(), email: normalizedEmail, passwordHash: await bcrypt.hash(password, 12), role: 'admin', verificationStatus: 'not_required' });

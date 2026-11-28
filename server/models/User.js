@@ -1,10 +1,18 @@
 import mongoose from 'mongoose';
 
+const accountToken = new mongoose.Schema({
+  digest: { type: String, required: true },
+  expiresAt: { type: Date, required: true },
+}, { _id: false });
+
 const userSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },
   email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
   passwordHash: { type: String, required: true, select: false },
   sessionVersion: { type: Number, default: 0 },
+  passwordReset: { type: accountToken, select: false },
+  emailVerification: { type: accountToken, select: false },
+  emailVerifiedAt: { type: Date, default: null },
   lastSeen: { type: Date, default: null },
   role: { type: String, enum: ['admin', 'alumni', 'student'], default: 'student' },
   graduationYear: { type: Number, min: 1950, max: 2100 },
@@ -33,5 +41,9 @@ const userSchema = new mongoose.Schema({
   openToWork: { type: Boolean, default: false },
   savedAlumni: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Alumni' }],
 }, { timestamps: true });
+
+userSchema.index({ 'passwordReset.digest': 1 }, { sparse: true });
+userSchema.index({ 'emailVerification.digest': 1 }, { sparse: true });
+userSchema.index({ role: 1, verificationStatus: 1 });
 
 export default mongoose.model('User', userSchema);

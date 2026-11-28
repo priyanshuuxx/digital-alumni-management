@@ -1,12 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDown, ArrowLeft, ArrowRight, Bell, Bookmark, BriefcaseBusiness, Check, ChevronDown, ChevronRight, CircleHelp, Download, Ellipsis, Filter, GraduationCap, LayoutDashboard, Link2, LogOut, MapPin, Menu, MessageCircle, Plus, Search, Settings, SlidersHorizontal, Sparkles, Users, UserRoundCheck, CalendarDays, X, ShieldCheck, Compass } from 'lucide-react';
-import AuthScreen from './AuthScreen.jsx';
-import PublicLanding from './PublicLanding.jsx';
-import { AnalyticsPage, ConversationsPage, EventsPage, HelpPage, MentorshipPage, OpportunitiesPage, OverviewPage, ProfilePage, VerificationPage, CareerPage } from './CommunityPages.jsx';
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { api, requestError } from './services/api.js';
+
+const AuthScreen = lazy(() => import('./AuthScreen.jsx'));
+const PublicLanding = lazy(() => import('./PublicLanding.jsx'));
+const OverviewPage = lazy(() => import('./features/dashboard/OverviewPage.jsx'));
+const AnalyticsPage = lazy(() => import('./CommunityPages.jsx').then((module) => ({ default: module.AnalyticsPage })));
+const ConversationsPage = lazy(() => import('./CommunityPages.jsx').then((module) => ({ default: module.ConversationsPage })));
+const EventsPage = lazy(() => import('./CommunityPages.jsx').then((module) => ({ default: module.EventsPage })));
+const HelpPage = lazy(() => import('./CommunityPages.jsx').then((module) => ({ default: module.HelpPage })));
+const MentorshipPage = lazy(() => import('./CommunityPages.jsx').then((module) => ({ default: module.MentorshipPage })));
+const OpportunitiesPage = lazy(() => import('./CommunityPages.jsx').then((module) => ({ default: module.OpportunitiesPage })));
+const ProfilePage = lazy(() => import('./CommunityPages.jsx').then((module) => ({ default: module.ProfilePage })));
+const VerificationPage = lazy(() => import('./CommunityPages.jsx').then((module) => ({ default: module.VerificationPage })));
+const CareerPage = lazy(() => import('./CommunityPages.jsx').then((module) => ({ default: module.CareerPage })));
+
+const workspaceViews = ['overview', 'directory', 'events', 'opportunities', 'messages', 'mentorship', 'career', 'analytics', 'verification', 'help', 'profile'];
 
 const initials = (name = '') => name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase();
 
-function DirectoryWorkspace({ user, onLogout, onUserUpdated }) {
+function DirectoryWorkspace({ user, onLogout, onUserUpdated, emailVerificationEnabled }) {
+  const routerNavigate = useNavigate();
+  const { view: workspaceView = 'overview' } = useParams();
   const [alumni, setAlumni] = useState([]);
   const [savedAlumni, setSavedAlumni] = useState(new Set());
   const [search, setSearch] = useState('');
@@ -26,7 +42,6 @@ function DirectoryWorkspace({ user, onLogout, onUserUpdated }) {
   const [sortDirection, setSortDirection] = useState('asc');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notificationItems, setNotificationItems] = useState([]);
-  const [workspaceView, setWorkspaceView] = useState('overview');
   const [contactTarget, setContactTarget] = useState(null);
   const [notice, setNotice] = useState('');
   const apiMode = 'live';
@@ -144,8 +159,10 @@ function DirectoryWorkspace({ user, onLogout, onUserUpdated }) {
     const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); link.download = 'alumni-directory.csv'; link.click(); URL.revokeObjectURL(link.href); flash('Directory exported as CSV');
   }
   function downloadCsvTemplate() { const csv='name,email,role,company,graduationYear,institution,department,location,status\nSample Alumni,sample@alumni.example,Product Designer,Example Company,2020,Example University,Design,Indore India,Connected\n';const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));link.download='alumni-import-template.csv';link.click();URL.revokeObjectURL(link.href);setDirectoryMenuOpen(false);flash('CSV template downloaded'); }
-  function navigate(view) { setWorkspaceView(view); setMenuOpen(false); }
+  function navigate(view) { routerNavigate(view === 'overview' ? '/workspace' : `/workspace/${view}`); setMenuOpen(false); }
 
+  if (!workspaceViews.includes(workspaceView)) return <RouteNotice heading="Page not found" />;
+  if (['verification', 'analytics'].includes(workspaceView) && user.role !== 'admin') return <RouteNotice heading="Administrator access required" />;
   return <div className="app-shell">
     <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
       <div className="brand"><div className="brand-mark"><span>DA</span></div><span className="brand-name">digital alumni<span>management</span></span><button className="icon-button mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close menu"><X size={18} /></button></div>
@@ -179,7 +196,7 @@ function DirectoryWorkspace({ user, onLogout, onUserUpdated }) {
           <div className="table-footer"><span>Showing <strong>{filtered.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, filtered.length)}</strong> of <strong>{filtered.length}</strong> alumni</span>{selected.length > 0 && <span className="selected-count">{selected.length} selected {user.role==='admin'&&<button className="delete-selected" onClick={deleteSelected}>Delete selected</button>}<button onClick={() => setSelected([])}>Clear</button></span>}<div className="pagination"><button disabled={page === 1} onClick={() => setPage((p) => Math.max(1, p - 1))}><ArrowLeft size={14} />Previous</button><div className="page-numbers">{Array.from({ length: pageCount }).map((_, i) => <button key={i} className={page === i + 1 ? 'current' : ''} onClick={() => setPage(i + 1)}>{i + 1}</button>)}</div><button disabled={page === pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>Next<ArrowRight size={14} /></button></div></div>
         </section>
         <footer className="footer"><span>© 2026 Digital Alumni Management</span><span>Made for the moments that bring us together <span className="footer-heart">♥</span></span><a href="/privacy.html">Privacy & security <ArrowUp /></a></footer>
-       </> : workspaceView === 'overview' ? <OverviewPage user={user} onNavigate={navigate} /> : workspaceView === 'events' ? <EventsPage user={user} /> : workspaceView === 'opportunities' ? <OpportunitiesPage user={user} /> : workspaceView === 'messages' ? <ConversationsPage user={user} initialAlumni={contactTarget} onInitialHandled={()=>setContactTarget(null)} /> : workspaceView === 'mentorship' ? <MentorshipPage user={user} onProfile={() => navigate('profile')} /> : workspaceView === 'career' ? <CareerPage user={user} onNavigate={navigate} /> : workspaceView === 'analytics' ? <AnalyticsPage /> : workspaceView === 'verification'&&user.role==='admin' ? <VerificationPage /> : workspaceView === 'help' ? <HelpPage onNavigate={navigate} /> : <ProfilePage user={user} onUpdated={onUserUpdated} />}
+       </> : workspaceView === 'overview' ? <OverviewPage user={user} onNavigate={navigate} /> : workspaceView === 'events' ? <EventsPage user={user} /> : workspaceView === 'opportunities' ? <OpportunitiesPage user={user} /> : workspaceView === 'messages' ? <ConversationsPage user={user} initialAlumni={contactTarget} onInitialHandled={()=>setContactTarget(null)} /> : workspaceView === 'mentorship' ? <MentorshipPage user={user} onProfile={() => navigate('profile')} /> : workspaceView === 'career' ? <CareerPage user={user} onNavigate={navigate} /> : workspaceView === 'analytics' ? <AnalyticsPage /> : workspaceView === 'verification'&&user.role==='admin' ? <VerificationPage /> : workspaceView === 'help' ? <HelpPage onNavigate={navigate} /> : <ProfilePage user={user} onUpdated={onUserUpdated} emailVerificationEnabled={emailVerificationEnabled} />}
       </div>
     </main>
     {viewing && <div className="modal-backdrop" onMouseDown={(event)=>{if(event.target===event.currentTarget)setViewing(null);}}><section className="alumni-form profile-detail-card"><div className="modal-head"><div><span className="section-overline">ALUMNI COMMUNITY PROFILE</span><h2>{viewing.name}</h2><p>{viewing.role||'Alumni'}{viewing.company?` at ${viewing.company}`:''}</p></div><button className="icon-button" onClick={()=>setViewing(null)} aria-label="Close profile"><X size={18}/></button></div><div className="profile-detail-grid"><div><span>EMAIL</span><strong>{viewing.email || 'Not published'}</strong></div><div><span>CLASS OF</span><strong>{viewing.cohort || viewing.graduationYear || '—'}</strong></div><div><span>DEPARTMENT</span><strong>{viewing.department||'—'}</strong></div><div><span>UNIVERSITY</span><strong>{viewing.institution||'—'}</strong></div><div><span>LOCATION</span><strong>{viewing.location||'—'}</strong></div></div>{viewing.recordOrigin==='sample'&&<div className="sample-profile-note">Illustrative sample profile — fictional person, not a verified alumnus.</div>}{viewing.recordOrigin==='public'&&<div className="public-profile-source">Public profile from {viewing.sourceName||'an institutional source'}{viewing.sourcePublishedYear?` · Published ${viewing.sourcePublishedYear}`:''}{viewing.sourceVerifiedAt?` · Checked ${new Date(viewing.sourceVerifiedAt).toLocaleDateString()}`:''}{viewing.sourceUrl&&<> · <a href={viewing.sourceUrl} target="_blank" rel="noreferrer">View source</a></>}</div>}<div className="modal-actions"><button className="button button-secondary" onClick={()=>setViewing(null)}>Close</button><button className={`button ${savedAlumni.has(String(viewing._id))?'button-secondary':'button-primary'}`} onClick={()=>toggleSaved(viewing)}><Bookmark size={14}/>{savedAlumni.has(String(viewing._id))?'Saved':'Save profile'}</button>{viewing.userId&&String(viewing.userId)!==user.id&&<button className="button button-primary" onClick={()=>{setContactTarget(viewing);setViewing(null);navigate('messages');}}>Text alum <MessageCircle size={14}/></button>}{user.role==='admin'&&viewing.recordOrigin!=='public'&&<button className="button button-primary" onClick={()=>{const person=viewing;setViewing(null);openEdit(person);}}>Edit profile</button>}</div></section></div>}
@@ -190,21 +207,91 @@ function DirectoryWorkspace({ user, onLogout, onUserUpdated }) {
 
 function ArrowUp() { return <ArrowRight size={13} />; }
 
+function RouteNotice({ heading }) {
+  return <main className="auth-loading"><h1>{heading}</h1><Link to="/">Return to the portal</Link></main>;
+}
+
+const authRoutes = { login: '/login', register: '/register', forgot: '/forgot-password', reset: '/reset-password', verify: '/verify-email' };
+const loading = <div className="auth-loading" role="status">Loading alumni portal…</div>;
+
 export default function App() {
-  const [user, setUser] = useState(null);
+  const [account, setAccount] = useState(null);
   const [checked, setChecked] = useState(false);
   const [authError, setAuthError] = useState('');
-  const [entryMode, setEntryMode] = useState(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const user = account?.user;
+
   useEffect(() => {
-    fetch('/api/auth/me', { credentials: 'include' }).then(async (response) => {
-      const data = await response.json().catch(() => ({}));
-      if (response.ok) setUser(data.user);
-      else if (response.status !== 401) setAuthError(data.message || 'Could not connect to the account service.');
-    }).catch(() => setAuthError('Could not reach the API. Start the app with npm run dev.')).finally(() => setChecked(true));
+    const controller = new AbortController();
+    api.get('/auth/me', { signal: controller.signal }).then(({ data }) => setAccount(data)).catch((error) => {
+      if (!controller.signal.aborted && error.response?.status !== 401) setAuthError(requestError(error));
+    }).finally(() => { if (!controller.signal.aborted) setChecked(true); });
+    return () => controller.abort();
   }, []);
-  async function logout() { await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {}); setUser(null); }
-  if (!checked) return <div className="auth-loading"><div className="brand-mark"><span>DA</span></div><span>Connecting to your community…</span></div>;
-  if (!user && !entryMode) return <PublicLanding onLogin={() => setEntryMode('login')} onRegister={() => setEntryMode('register')} />;
-  if (!user) return <AuthScreen initialMode={entryMode} onBack={() => setEntryMode(null)} initialMessage={authError} onAuthenticated={(nextUser) => { setAuthError(''); setUser(nextUser); }} />;
-  return <DirectoryWorkspace user={user} onLogout={logout} onUserUpdated={setUser} />;
+
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+    const checkSession = () => {
+      if (document.hidden) return;
+      api.get('/auth/me', { signal: controller.signal }).then(({ data }) => {
+        if (controller.signal.aborted) return;
+        setAccount((current) => {
+          if (current?.user.id !== data.user.id) return current;
+          return current.user.emailVerified === data.user.emailVerified &&
+            current.user.verificationStatus === data.user.verificationStatus &&
+            current.emailVerificationEnabled === data.emailVerificationEnabled ? current : data;
+        });
+      }).catch((error) => {
+        if (!controller.signal.aborted && error.response?.status === 401) {
+          setAccount(null);
+          setAuthError(requestError(error));
+        }
+      });
+    };
+    const interval = window.setInterval(checkSession, 60000);
+    document.addEventListener('visibilitychange', checkSession);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', checkSession);
+    };
+  }, [user]);
+
+  async function logout() {
+    try {
+      await api.post('/auth/logout');
+      setAccount(null);
+      setAuthError('');
+      navigate('/login', { replace: true });
+    } catch (error) {
+      setAuthError(requestError(error));
+    }
+  }
+
+  function onAuthenticated(data) {
+    setAuthError('');
+    setAccount(data);
+  }
+
+  if (!checked) return loading;
+  const token = new URLSearchParams(location.hash.slice(1)).get('token');
+  return <>
+    {user && authError && <div className="inline-error portal-session-alert" role="alert">{authError}</div>}
+    <Suspense fallback={loading}>
+      <Routes>
+        <Route path="/" element={user ? <Navigate to="/workspace" replace /> :
+          <PublicLanding onLogin={() => navigate('/login')} onRegister={() => navigate('/register')} />} />
+        {Object.entries(authRoutes).map(([mode, path]) => <Route key={mode} path={path} element={
+          user && ['login', 'register'].includes(mode) ? <Navigate to="/workspace" replace /> :
+          <AuthScreen key={mode} mode={mode} token={token} initialMessage={mode === 'login' ? authError : ''} onAuthenticated={onAuthenticated} />
+        } />)}
+        <Route path="/workspace/:view?" element={user ? <DirectoryWorkspace user={user}
+          emailVerificationEnabled={account.emailVerificationEnabled} onLogout={logout}
+          onUserUpdated={(next) => setAccount((current) => ({ ...current, user: next }))} /> : <Navigate to="/login" replace />} />
+        <Route path="*" element={<RouteNotice heading="Page not found" />} />
+      </Routes>
+    </Suspense>
+  </>;
 }

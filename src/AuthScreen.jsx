@@ -1,67 +1,124 @@
 import { useState } from 'react';
-import { ArrowRight, Eye, EyeOff, GraduationCap, LockKeyhole, Sparkles } from 'lucide-react';
+import { Eye, EyeOff, GraduationCap } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import campus from './assets/medi-caps-campus.webp';
+import { api, requestError } from './services/api.js';
 
-const roles = [
-  { id: 'student', name: 'Student', detail: 'Explore mentors and opportunities' },
-  { id: 'alumni', name: 'Alumni', detail: 'Share advice, jobs, and events' },
-  { id: 'admin', name: 'Admin', detail: 'Manage your community' },
-];
+const roles = [['student', 'Student'], ['alumni', 'Alumni'], ['admin', 'Administrator']];
+const departments = ['Computer Science', 'Information Technology', 'Electronics', 'Mechanical', 'Business', 'Design', 'Engineering', 'Psychology', 'Arts & Humanities', 'Other'];
+const emptyForm = { name: '', email: '', password: '', role: 'student', graduationYear: '', department: '', institution: '', enrollmentNumber: '', company: '', jobTitle: '' };
+const copy = {
+  login: ['Sign in', 'Use your portal account to access your dashboard.'],
+  register: ['Create an account', 'Register as a student or alumnus.'],
+  forgot: ['Forgot your password?', 'Enter the email address associated with your account.'],
+  reset: ['Reset your password', 'Choose a new password for your account.'],
+  verify: ['Verify your email', 'Confirm the email address associated with your account.'],
+};
 
-export default function AuthScreen({ onAuthenticated, initialMessage = '', initialMode = 'login', onBack }) {
-  const [mode, setMode] = useState(initialMode);
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'student', graduationYear: '', department: '', institution: '', enrollmentNumber: '', company: '', jobTitle: '', location: '' });
+export default function AuthScreen({ mode, initialMessage = '', onAuthenticated, token }) {
+  const [form, setForm] = useState(emptyForm);
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(initialMessage);
+  const [notice, setNotice] = useState('');
+  const navigate = useNavigate();
   const register = mode === 'register';
+  const login = mode === 'login';
+  const rolePicker = login || register;
+  const alumni = form.role === 'alumni';
+  const newPassword = register || mode === 'reset';
+  const year = new Date().getFullYear();
+
+  const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
 
   async function submit(event) {
-    event.preventDefault(); setBusy(true); setError('');
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError('');
     try {
-      const response = await fetch(`/api/auth/${register ? 'register' : 'login'}`, {
-        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, graduationYear: form.graduationYear ? Number(form.graduationYear) : undefined }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.message || 'Could not sign in.');
-      onAuthenticated(data.user);
-    } catch (err) { setError(err.message === 'Failed to fetch' ? 'Could not reach the server. Check that the API is running and MongoDB is configured.' : err.message); }
-    finally { setBusy(false); }
+      const request = {
+        login: ['/auth/login', { email: form.email, password: form.password, role: form.role }],
+        register: ['/auth/register', { ...form, graduationYear: Number(form.graduationYear) }],
+        forgot: ['/auth/forgot-password', { email: form.email }],
+        reset: ['/auth/reset-password', { password: form.password, token }],
+        verify: ['/auth/email-verification/confirm', { token }],
+      }[mode];
+      const { data } = await api.post(...request);
+      if (rolePicker) {
+        onAuthenticated(data);
+        navigate('/workspace', { replace: true });
+      } else {
+        setNotice(data.message);
+        setForm(emptyForm);
+      }
+    } catch (failure) {
+      setError(requestError(failure));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function setModeAndClear(nextMode) { setMode(nextMode); setError(''); if(nextMode==='register'&&form.role==='admin')setForm(current=>({...current,role:'student'})); }
-  const visibleRoles = register ? roles.filter((role)=>role.id!=='admin') : roles;
-
-  return <div className="auth-shell">
-    <aside className="auth-story">
-      <div className="auth-brand"><div className="brand-mark"><span>DA</span></div><span className="brand-name">Digital Alumni Portal</span></div>
-      <div className="auth-story-copy"><div className="auth-kicker"><Sparkles size={14}/>YOUR COMMUNITY, ALWAYS</div><h1>Where your<br/>next chapter<br/><em>finds its people.</em></h1><p>Students, graduates, and admins building a stronger professional community.</p><div className="auth-community"><div className="auth-avatars"><span>ST</span><span>AL</span><span>AD</span><span>CO</span></div><div><strong>Career connections that keep moving</strong><small>Real advice, job leads, campus-to-career links.</small></div></div></div>
-      <div className="auth-story-foot">DIGITAL ALUMNI PORTAL <span>•</span> BUILT FOR EVERY COMMUNITY</div><div className="auth-decoration auth-decoration-a"/><div className="auth-decoration auth-decoration-b"/>
+  return <div className="auth-shell portal-auth">
+    <aside className="portal-auth-story">
+      <img src={campus} alt="Main academic block at Medi-Caps University" />
+      <div className="portal-auth-brand"><GraduationCap size={24} /> Digital Alumni Portal</div>
+      <a className="portal-photo-credit" href="https://commons.wikimedia.org/wiki/File:Main_block1.jpg">Medi-Caps University · Medicapsweb, CC BY-SA 4.0</a>
     </aside>
-    <main className="auth-panel">
-      <div className="auth-mobile-brand"><div className="brand-mark"><span>DA</span></div><span className="brand-name">Digital Alumni Portal</span></div>
-      {onBack&&<button className="auth-back-link" onClick={onBack}><ArrowRight size={14}/>Back to community home</button>}
-      <div className="auth-card">
-        <div className="auth-icon"><LockKeyhole size={19}/></div>
-        <div className="auth-heading"><span className="section-overline">DIGITAL ALUMNI PORTAL</span><h2>{register ? 'Create an account' : 'Welcome back.'}</h2><p>{register ? 'Register as a student or alumni.' : 'Choose your account type to sign in.'}</p></div>
-        <div className="auth-mode-tabs" role="tablist" aria-label="Account access"><button type="button" role="tab" aria-selected={!register} className={!register?'selected':''} onClick={()=>setModeAndClear('login')}>Sign in</button><button type="button" role="tab" aria-selected={register} className={register?'selected':''} onClick={()=>setModeAndClear('register')}>Register</button></div>
-        <div className="auth-role-picker" aria-label="Account type">{visibleRoles.map((role)=><button type="button" key={role.id} className={form.role===role.id?'selected':''} aria-pressed={form.role===role.id} onClick={()=>setForm({...form,role:role.id})}><strong>{role.name}</strong><span>{role.detail}</span></button>)}</div>
+    <main className="portal-auth-panel">
+      <Link className="portal-auth-home" to="/">Back to community home</Link>
+      <section className="portal-auth-card" aria-labelledby="auth-heading">
+        <h1 id="auth-heading">{copy[mode][0]}</h1>
+        <p>{copy[mode][1]}</p>
+        {rolePicker && <nav className="portal-auth-tabs" aria-label="Account access">
+          <Link to="/login" aria-current={login ? 'page' : undefined}>Sign in</Link>
+          <Link to="/register" aria-current={register ? 'page' : undefined}>Register</Link>
+        </nav>}
         {error && <div className="auth-alert" role="alert">{error}</div>}
-        <form onSubmit={submit} className="auth-form">
-          {register && <label className="form-field">Full name<input autoComplete="name" required minLength={2} maxLength={80} value={form.name} onChange={(e)=>setForm({...form,name:e.target.value})} placeholder="Your name"/></label>}
-          <label className="form-field">{register&&form.role==='student'?'University email':'Email address'}<input autoComplete="email" required type="email" maxLength={254} value={form.email} onChange={(e)=>setForm({...form,email:e.target.value})} placeholder={register&&form.role==='student'?'you@university.ac.in':'you@example.com'}/></label>
-          {register && <div className="auth-row"><label className="form-field">{form.role==='student'?'Expected graduation year':'Graduation year'}<input type="number" min={form.role==='student'?new Date().getFullYear():1950} max={form.role==='student'?new Date().getFullYear()+10:new Date().getFullYear()} required value={form.graduationYear} onChange={(e)=>setForm({...form,graduationYear:e.target.value})} placeholder={form.role==='student'?'e.g. 2028':'e.g. 2020'}/></label><label className="form-field">Department<select required value={form.department} onChange={(e)=>setForm({...form,department:e.target.value})}><option value="">Choose department</option>{['Computer Science','Information Technology','Electronics','Mechanical','Business','Design','Engineering','Psychology','Arts & Humanities','Other'].map((d)=><option key={d}>{d}</option>)}</select></label></div>}
-          {register&&<div className="auth-row"><label className="form-field">{form.role==='student'?'Enrollment number':'Former enrollment number'}<input required maxLength={80} value={form.enrollmentNumber} onChange={(e)=>setForm({...form,enrollmentNumber:e.target.value})} placeholder="Your student ID"/></label>{form.role==='alumni'&&<label className="form-field">Institution<input required maxLength={160} value={form.institution} onChange={(e)=>setForm({...form,institution:e.target.value})} placeholder="University or college name"/></label>}</div>}
-          {register&&form.role==='alumni'&&<p className="verification-explainer">An administrator will review your graduation and enrollment details before approving your alumni profile.</p>}
-          {register&&form.role==='alumni'&&<div className="auth-row"><label className="form-field">Current job title<input maxLength="120" value={form.jobTitle} onChange={(e)=>setForm({...form,jobTitle:e.target.value})} placeholder="Software Engineer"/></label><label className="form-field">Company<input maxLength="120" value={form.company} onChange={(e)=>setForm({...form,company:e.target.value})} placeholder="Your organization"/></label></div>}
-          <label className="form-field">Password<div className="password-wrap"><input autoComplete={register?'new-password':'current-password'} required type={showPassword?'text':'password'} minLength={register?10:1} maxLength={128} value={form.password} onChange={(e)=>setForm({...form,password:e.target.value})} placeholder={register?'At least 10 characters':'Enter your password'}/><button type="button" aria-label={showPassword?'Hide password':'Show password'} onClick={()=>setShowPassword(!showPassword)}>{showPassword?<EyeOff size={16}/>:<Eye size={16}/>}</button></div></label>
-          {register&&<p className="password-hint">Use at least 10 characters with uppercase, lowercase, and a number.</p>}
-          <button className="auth-submit" type="submit" disabled={busy}>{busy?'Please wait…':register?'Create account':`Sign in as ${roles.find((role)=>role.id===form.role)?.name}`} {!busy&&<ArrowRight size={16}/>}</button>
-        </form>
-        <div className="auth-switch">{register?'Already part of the community?':'New to the community?'} <button onClick={()=>setModeAndClear(register?'login':'register')}>{register?'Sign in':'Create an account'}</button></div>
-        <div className="auth-secure"><LockKeyhole size={13}/> Your account is protected with encrypted password storage.</div>
-      </div>
-      <div className="auth-panel-foot"><span><GraduationCap size={14}/> Alumni Community</span><a href="/privacy.html">Privacy & security</a></div>
+        {notice ? <div className="portal-auth-notice" role="status">{notice}</div> :
+          (mode === 'reset' || mode === 'verify') && !token ? <div className="auth-alert" role="alert">Open the complete link from your email.</div> :
+          <form className="auth-form" onSubmit={submit}>
+            {rolePicker && <fieldset className="portal-auth-roles"><legend>Account type</legend>
+              <div>{roles.filter(([id]) => !register || id !== 'admin').map(([id, label]) => <label key={id}>
+                <input type="radio" name="role" value={id} checked={form.role === id} onChange={set('role')} />{label}
+              </label>)}</div>
+            </fieldset>}
+            {register && <label className="form-field">Full name<input autoComplete="name" required minLength={2} maxLength={80} value={form.name} onChange={set('name')} /></label>}
+            {(rolePicker || mode === 'forgot') && <label className="form-field">Email address<input type="email" required autoComplete="email" maxLength={254} value={form.email} onChange={set('email')} /></label>}
+            {register && <>
+              <div className="auth-row">
+                <label className="form-field">{alumni ? 'Graduation year' : 'Expected graduation year'}<input required type="number" min={alumni ? 1950 : year} max={alumni ? year : year + 10} value={form.graduationYear} onChange={set('graduationYear')} /></label>
+                <label className="form-field">Department<select required value={form.department} onChange={set('department')}><option value="">Choose a department</option>{departments.map((name) => <option key={name}>{name}</option>)}</select></label>
+              </div>
+              <div className="auth-row">
+                <label className="form-field">{alumni ? 'Former enrollment number (optional)' : 'Enrollment number'}<input required={!alumni} maxLength={80} value={form.enrollmentNumber} onChange={set('enrollmentNumber')} /></label>
+                {alumni && <label className="form-field">Institution<input required minLength={2} maxLength={160} value={form.institution} onChange={set('institution')} /></label>}
+              </div>
+              {alumni && <>
+                <div className="auth-row">
+                  <label className="form-field">Job title (optional)<input maxLength={120} value={form.jobTitle} onChange={set('jobTitle')} /></label>
+                  <label className="form-field">Company (optional)<input maxLength={120} value={form.company} onChange={set('company')} /></label>
+                </div>
+                <p>An administrator will review your university details after you register.</p>
+              </>}
+            </>}
+            {(rolePicker || mode === 'reset') && <div>
+              <div className="form-field">
+                <label htmlFor="auth-password">{mode === 'reset' ? 'New password' : 'Password'}</label>
+                <div className="password-wrap"><input id="auth-password" autoComplete={newPassword ? 'new-password' : 'current-password'} required type={showPassword ? 'text' : 'password'}
+                  minLength={newPassword ? 10 : 1} maxLength={newPassword ? 72 : 128} aria-describedby={newPassword ? 'password-help' : undefined}
+                  value={form.password} onChange={set('password')} />
+                  <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+                </div>
+              </div>
+              {newPassword && <small id="password-help">Use at least 10 characters with uppercase, lowercase, and a number.</small>}
+            </div>}
+            {login && <Link className="portal-auth-link" to="/forgot-password">Forgot password?</Link>}
+            <button className="auth-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'forgot' ? 'Send reset link' : copy[mode][0].replace('?', '')}</button>
+          </form>}
+        {!rolePicker && <Link className="portal-auth-link portal-auth-return" to="/login">Back to sign in</Link>}
+      </section>
+      <a className="portal-auth-home" href="/privacy.html">Privacy & security</a>
     </main>
   </div>;
 }

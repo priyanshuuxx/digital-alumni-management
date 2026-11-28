@@ -3,6 +3,7 @@ import readline from 'node:readline';
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import User from './models/User.js';
+import { passwordHint, validPassword } from './validators/credentials.js';
 
 if (!process.env.MONGODB_URI) {
   console.error('MONGODB_URI is required. Configure it in .env before creating an administrator.');
@@ -39,7 +40,7 @@ try {
   const password = await askSecret('Password (10+ chars, upper/lower/number): ');
   if (name.length < 2 || name.length > 80) throw new Error('Name must be between 2 and 80 characters.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new Error('Enter a valid email address.');
-  if (password.length < 10 || password.length > 128 || !/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) throw new Error('Password must include at least 10 characters, uppercase, lowercase, and a number.');
+  if (!validPassword(password)) throw new Error(passwordHint);
   if (await User.exists({ email })) throw new Error('An account with this email already exists.');
   const user = await User.create({ name, email, passwordHash: await bcrypt.hash(password, 12), role: 'admin', verificationStatus: 'not_required' });
   console.log(`Administrator account created for ${user.email}. Sign in from the app using the Admin account type.`);

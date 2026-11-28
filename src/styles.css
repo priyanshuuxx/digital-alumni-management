@@ -1,5 +1,5 @@
 :root {
-  font-family: 'DM Sans',sans-serif;
+  font-family: 'Roboto',sans-serif;
   color: #24352f;
   background: #f7f8f6;
   font-synthesis: none;
@@ -51,12 +51,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible {
   display: grid;
   place-items: center;
   color: white;
-  font: 800 17px Manrope;
+  font: 800 17px Roboto;
   letter-spacing: -2px;
   box-shadow: 0 4px 8px #16462a25;
 }
 .brand-name {
-  font: 800 16px Manrope;
+  font: 800 16px Roboto;
   letter-spacing: -.6px;
   color: #233a2f;
 }
@@ -83,7 +83,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible {
   color: #44674c;
   display: grid;
   place-items: center;
-  font: 800 16px Manrope;
+  font: 800 16px Roboto;
 }
 .workspace-copy {
   display: flex;
@@ -182,7 +182,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible {
   margin-bottom: 9px;
 }
 .help-card>strong {
-  font: 700 11px Manrope;
+  font: 700 11px Roboto;
   color: #34483a;
 }
 .help-card p {
@@ -338,7 +338,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible {
   background: #82a78b;
 }
 .welcome-row h1 {
-  font: 800 27px Manrope;
+  font: 800 27px Roboto;
   letter-spacing: -1px;
   color: #293a30;
   margin: 8px 0 4px;
@@ -409,7 +409,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible {
   color: #83a380;
 }
 .hero-copy h2 {
-  font: 700 25px/1.2 Manrope;
+  font: 700 25px/1.2 Roboto;
   letter-spacing: -.8px;
   margin: 12px 0 8px;
   color: #32443a;
@@ -642,7 +642,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible {
   margin-top: 3px;
 }
 .stat-text strong {
-  font: 800 20px Manrope;
+  font: 800 20px Roboto;
   letter-spacing: -.8px;
   color: #334137;
 }
@@ -750,7 +750,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible {
   color: #99a398;
 }
 .section-heading h2 {
-  font: 700 19px Manrope;
+  font: 700 19px Roboto;
   letter-spacing: -.7px;
   color: #354339;
   margin: 6px 0 4px;
@@ -852,7 +852,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible {
   color: #a0a9a0;
 }
 .search-box kbd {
-  font: 8px 'DM Sans';
+  font: 8px 'Roboto';
   padding: 2px 4px;
   border: 1px solid #e8ece7;
   background: #fafbfa;
@@ -1042,7 +1042,7 @@ td {
   color: #648064;
   display: grid;
   place-items: center;
-  font: 700 9px Manrope;
+  font: 700 9px Roboto;
 }
 .company-cell:nth-child(1) .company-mark {
   background: #eaf0e8;
@@ -1142,7 +1142,7 @@ td {
   margin-bottom: 3px;
 }
 .empty-state strong {
-  font: 700 12px Manrope;
+  font: 700 12px Roboto;
   color: #4a5b4e;
 }
 .empty-state span {
@@ -1262,7 +1262,7 @@ td {
   margin-bottom: 20px;
 }
 .modal-head h2 {
-  font: 700 20px Manrope;
+  font: 700 20px Roboto;
   letter-spacing: -.5px;
   margin: 6px 0 3px;
   color: #354439;
@@ -1415,7 +1415,7 @@ td {
   font-weight: 700;
 }
 .auth-story-copy h1 {
-  font: 800 clamp(43px,5.2vw,66px)/1.05 Manrope;
+  font: 800 clamp(43px,5.2vw,66px)/1.05 Roboto;
   letter-spacing: -3px;
   color: #35483a;
   margin: 22px 0;
@@ -1530,7 +1530,7 @@ td {
   font-size: 8px;
 }
 .auth-heading h2 {
-  font: 800 29px Manrope;
+  font: 800 29px Roboto;
   letter-spacing: -1px;
   color: #334339;
   margin: 8px 0 5px;
@@ -1691,7 +1691,7 @@ td {
   margin-bottom: 22px;
 }
 .community-page-head h1 {
-  font: 800 27px Manrope;
+  font: 800 27px Roboto;
   letter-spacing: -1px;
   color: #293a30;
   margin: 8px 0 5px;
@@ -1753,7 +1753,7 @@ td {
   font-weight: 700;
 }
 .overview-banner h2,.mentor-banner h2 {
-  font: 700 18px Manrope;
+  font: 700 18px Roboto;
   color: #34473a;
   letter-spacing: -.4px;
   margin: 6px 0;
@@ -1813,7 +1813,7 @@ td {
   margin-bottom: 5px;
 }
 .feature-card>strong {
-  font: 700 15px Manrope;
+  font: 700 15px Roboto;
   color: #394b3d;
 }
 .feature-card>small {
@@ -1914,7 +1914,7 @@ td {
   gap: 4px;
 }
 .events-intro>div:nth-child(2)>strong {
-  font: 700 15px Manrope;
+  font: 700 15px Roboto;
   color: #3b4c3e;
 }
 .events-intro>div:nth-child(2)>small {
@@ -1930,7 +1930,7 @@ td {
   min-width: 58px;
 }
 .events-count strong {
-  font: 800 22px Manrope;
+  font: 800 22px Roboto;
   color: #466d4c;
 }
 .events-count small {
@@ -1969,7 +1969,7 @@ td {
   color: #668168;
 }
 .event-date strong {
-  font: 800 18px Manrope;
+  font: 800 18px Roboto;
   color: #405745;
   line-height: 1.15;
 }
@@ -1990,7 +1990,7 @@ td {
   font-size: 8px;
 }
 .event-card h2 {
-  font: 700 15px Manrope;
+  font: 700 15px Roboto;
   color: #3b4b3e;
   margin: 13px 0 5px;
 }
@@ -2075,7 +2075,7 @@ td {
   margin: 21px 0 12px;
 }
 .community-subhead h2 {
-  font: 700 15px Manrope;
+  font: 700 15px Roboto;
   color: #415044;
   margin: 0 0 4px;
 }
@@ -2305,7 +2305,7 @@ td {
   color: #68866c;
 }
 .feature-empty strong {
-  font: 700 13px Manrope;
+  font: 700 13px Roboto;
   color: #4d5e50;
 }
 .feature-empty p {
@@ -2383,7 +2383,7 @@ td {
   background: white;
   padding: 9px 10px;
   color: #4b594e;
-  font: 400 10px 'DM Sans';
+  font: 400 10px 'Roboto';
   outline: 0;
 }
 .profile-fields textarea:focus,.form-field textarea:focus {
@@ -2479,7 +2479,7 @@ td {
   align-items: start;
 }
 .password-card h2 {
-  font: 700 15px Manrope;
+  font: 700 15px Roboto;
   color: #405044;
   margin: 7px 0 4px;
 }

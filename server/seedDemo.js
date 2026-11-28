@@ -37,6 +37,7 @@ const samplePeople = [
 ];
 
 async function seed() {
+  if (process.env.NODE_ENV === 'production') throw new Error('Demo data can only be seeded in development.');
   if (!process.env.MONGODB_URI) throw new Error('Set MONGODB_URI in .env before seeding.');
   await mongoose.connect(process.env.MONGODB_URI);
   let added = 0;

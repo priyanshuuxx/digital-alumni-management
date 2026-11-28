@@ -2,19 +2,37 @@
 
 A full stack alumni community app for alumni communities built with React, Express, and MongoDB.
 
-## Run it locally in VS Code
+## Project status
 
-1. Make sure MongoDB is running locally, or create a MongoDB Atlas database.
-2. Copy `.env.example` to `.env` and set `MONGODB_URI`. Change `JWT_SECRET` to a long random value (for example, generate one with `openssl rand -base64 48`).
-3. In the VS Code terminal, run `npm install` once, then `npm run dev`. Keep that terminal running; if the app is already up, the command now detects it and prints the existing URL instead of starting duplicate servers.
-4. Open [http://localhost:5173](http://localhost:5173).
-5. Register as a student or alum. Public registration cannot create administrators. To create the first administrator from the trusted local server, run `npm run admin:create` in the VS Code terminal; an existing administrator can create additional admins through the protected admin user-management API.
+Phase 1 adds the account foundation and role-specific dashboards to the existing React, Express, and MongoDB app. The portal centralizes alumni information and gives students a way to find mentors, understand career paths, and track opportunities. The existing modules are the starting point for the remaining phases.
 
-The app serves the React client on port `5173` and the API on port `5002`. Ports `5000` and `5001` are avoided because macOS or existing local services may reserve them. Accounts and community data are persisted in MongoDB.
+## Run locally
 
-To insert the optional India-based illustrative alumni profiles and sample events, run `npm run seed:demo`. The script is idempotent and only inserts missing sample records. These profiles use fictional identities and reserved example email addresses. They are not verified alumni records.
+1. Use Node.js 22.13 or later and make sure MongoDB is running. The default connection is `mongodb://127.0.0.1:27017/alumni-management`.
+2. Copy `.env.example` to `.env` if you do not already have it. Generate a signing secret with `openssl rand -base64 48` and set `JWT_SECRET`. To use data from an earlier checkout, point `MONGODB_URI` to that database.
+3. Run `npm ci`, then `npm run dev`.
+   Vite reloads frontend edits. Restart the dev command after changing server code or environment settings.
+4. Open [the portal at localhost:5174](http://localhost:5174). The API defaults to port `5051`. Change `CLIENT_PORT`, `PORT`, and `CLIENT_ORIGIN` together when changing the local URLs.
+5. Register as a student or alumnus. To create the first administrator, run `npm run admin:create` in a trusted terminal, then choose Administrator on the sign-in screen. An existing administrator can provision additional administrators through the protected API.
 
-To add public, institution-sourced alumni profiles and employer listings, run `npm run seed:real`. It inserts/upserts profiles published by IIT Delhi, IIT Bombay, and BITS Pilani without inventing email addresses. It also imports three Microsoft India postings checked on 25 November 2026; students apply through Microsoft Careers. Public alumni profiles are not registered members and cannot receive in-app messages. Check the employer page before applying because listings can close.
+Run `npm run seed:demo` to add clearly marked fictional directory profiles and sample events. The development seed only inserts missing records. The existing `seed:real` command imports institution-sourced profiles and previously curated job postings. Check their source and expiry before use.
+
+## Verification commands
+
+| Command | Coverage |
+| --- | --- |
+| `npm test` | API integration tests with a uniquely named temporary database. Override the MongoDB connection with `TEST_MONGODB_URI` if needed. |
+| `npx playwright install chromium`, then `npm run test:browser` | Desktop, tablet, and mobile browser tests. With Chrome installed, `PLAYWRIGHT_CHROME=1 npm run test:browser` uses it instead. The test servers use ports 5274 and 5151. |
+| `npm run lint` | JavaScript correctness checks. |
+| `npm run build` | Production frontend build in `dist/`, including the privacy page. |
+
+See [Phase 1 architecture, API, and interview guide](docs/phase-1.md) and the [Postman collection](docs/phase-1.postman_collection.json).
+
+## Phase 1 screenshots
+
+- [Sign-in screen](docs/screenshots/sign-in.png)
+- [Student dashboard](docs/screenshots/student-dashboard.png)
+- [Student dashboard on mobile](docs/screenshots/student-dashboard-mobile.png)
 
 ## Features
 
@@ -33,11 +51,17 @@ To add public, institution-sourced alumni profiles and employer listings, run `n
 - Community analytics for class years, departments, locations, events, RSVPs, and mentorship engagement.
 - In-app updates, directory sorting, bulk removal, sample data controls, and an interactive help guide.
 
-## Admin setup for production
+## Production setup
 
-Set `NODE_ENV=production`, `JWT_SECRET`, and `MONGODB_URI` in the server environment. Set `CLIENT_ORIGIN` to the exact public client origin when deploying separately from the API. If the API sits behind a reverse proxy, configure `TRUST_PROXY=true` only when the proxy is trusted. Forgot-password email recovery is not configured yet; add a trusted email provider before enabling password-reset links.
+- Use MongoDB Atlas for persistence, a Render Node service running `npm ci` and `npm start` for the API, and a Vercel Vite project building `dist/` for the frontend.
+- On Render, configure `NODE_ENV=production`, `MONGODB_URI`, a strong `JWT_SECRET`, and the exact HTTPS frontend `CLIENT_ORIGIN`. Use `/api/v1/health` as the health check. Set `TRUST_PROXY=true` only when the deployment has one trusted proxy hop.
+- At the frontend host, proxy `/api/:path*` to `https://YOUR-RENDER-SERVICE.onrender.com/api/:path*`. Serve the SPA entry for deep links such as `/workspace/profile` and `/reset-password`, and let static files such as `/privacy.html` resolve directly. The proxy keeps browser API calls and session cookies on the frontend origin.
+- Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, and `MAIL_FROM` for password recovery and email verification. Set `SMTP_USER` and `SMTP_PASSWORD` when your SMTP provider requires credentials. The deployment needs network access to the selected SMTP endpoint. Verify delivery to a test mailbox before handing the portal to users.
+- Phase 1 uses process-local rate limiting, suitable for a single API instance. The current deployment instructions cover the local Phase 1 implementation. Hosted deployment, private file storage, expanded analytics, audit logs, and the remaining workflows are tracked in the phase guide.
 
 ## API overview
+
+The versioned API uses `/api/v1`. Existing `/api` endpoints use the same router for compatibility.
 
 - `/api/auth`: student/alumni register, login, logout, current profile, profile update, password update
 - `/api/users/admins`: create admin accounts (authenticated admins only)
