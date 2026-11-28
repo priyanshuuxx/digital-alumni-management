@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f7f5" />
+    <title>Privacy &amp; security — Digital Alumni Management</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <style>
+      body{margin:0;background:#f7f8f6;color:#344339;font:14px 'DM Sans',sans-serif}.card{max-width:700px;margin:8vh auto;padding:42px;background:#fff;border:1px solid #e6ece5;border-radius:14px;box-shadow:0 14px 40px #28422e0c}h1{font:800 30px Manrope;letter-spacing:-1px;margin:8px 0 9px}.eyebrow{font-size:9px;letter-spacing:1.2px;color:#68836b;font-weight:700}p,li{line-height:1.7;color:#728075;font-size:13px}h2{font:700 16px Manrope;margin:25px 0 5px}a{display:inline-flex;margin-top:18px;color:#36714b;font-weight:700;text-decoration:none;font-size:12px}@media(max-width:740px){.card{margin:0;padding:28px 20px;border-radius:0;min-height:100vh;box-sizing:border-box}}
+    </style>
+  </head>
+  <body><main class="card"><span class="eyebrow">ALUMNI COMMUNITY</span><h1>Privacy &amp; security</h1><p>This local project stores account and alumni data in its configured MongoDB database. Your deployment administrator controls the database, backups, access, and retention.</p><h2>Account security</h2><ul><li>Passwords are stored as bcrypt hashes and are never returned to the client.</li><li>Sign-in uses an HTTP-only session cookie with a seven-day expiry.</li><li>Changing your password invalidates existing sessions.</li></ul><h2>Alumni profile and directory</h2><p>Signed-in community members can view directory profiles, mentor volunteers, and community events. You choose whether to opt in to mentoring or career opportunities through your profile. Directory exports and record management are admin-only.</p><h2>Sample records</h2><p>Illustrative records use fictional identities and reserved example email addresses. They do not represent verified alumni.</p><h2>Deployment note</h2><p>This project page describes the app’s current behavior. A production deployment should publish an institution-approved privacy notice and contact address before collecting real alumni data.</p><a href="/">← Return to Digital Alumni Management</a></main></body>
+</html>

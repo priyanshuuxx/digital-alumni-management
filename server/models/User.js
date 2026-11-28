@@ -1,0 +1,37 @@
+import mongoose from 'mongoose';
+
+const userSchema = new mongoose.Schema({
+  name: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true, maxlength: 254 },
+  passwordHash: { type: String, required: true, select: false },
+  sessionVersion: { type: Number, default: 0 },
+  lastSeen: { type: Date, default: null },
+  role: { type: String, enum: ['admin', 'alumni', 'student'], default: 'student' },
+  graduationYear: { type: Number, min: 1950, max: 2100 },
+  institution: { type: String, trim: true, maxlength: 160, default: '' },
+  enrollmentNumber: { type: String, trim: true, maxlength: 80, default: '' },
+  verificationStatus: { type: String, enum: ['pending', 'verified', 'rejected', 'not_required'], default: 'not_required' },
+  verificationNote: { type: String, trim: true, maxlength: 300, default: '' },
+  verifiedAt: { type: Date, default: null },
+  verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  department: { type: String, trim: true, maxlength: 80, default: '' },
+  company: { type: String, trim: true, maxlength: 120, default: '' },
+  jobTitle: { type: String, trim: true, maxlength: 120, default: '' },
+  employmentSector: { type: String, trim: true, maxlength: 80, default: '' },
+  location: { type: String, trim: true, maxlength: 120, default: '' },
+  bio: { type: String, trim: true, maxlength: 500, default: '' },
+  skills: [{ type: String, trim: true, maxlength: 40 }],
+  careerInterests: [{ type: String, trim: true, maxlength: 60 }],
+  careerJourney: [{
+    year: { type: Number, min: 1950, max: 2100, required: true },
+    title: { type: String, trim: true, required: true, maxlength: 120 },
+    company: { type: String, trim: true, maxlength: 120, default: '' },
+    description: { type: String, trim: true, maxlength: 300, default: '' },
+    skills: [{ type: String, trim: true, maxlength: 40 }],
+  }],
+  openToMentoring: { type: Boolean, default: false },
+  openToWork: { type: Boolean, default: false },
+  savedAlumni: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Alumni' }],
+}, { timestamps: true });
+
+export default mongoose.model('User', userSchema);
