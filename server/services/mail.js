@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 
 export function createMailService() {
   if (!process.env.SMTP_HOST || !process.env.MAIL_FROM) return null;
+  if (!['127.0.0.1','localhost','::1'].includes(process.env.SMTP_HOST)) throw new Error('Configure a local SMTP test inbox.');
   if (Boolean(process.env.SMTP_USER) !== Boolean(process.env.SMTP_PASSWORD)) {
     throw new Error('Set both SMTP_USER and SMTP_PASSWORD when using authenticated SMTP.');
   }

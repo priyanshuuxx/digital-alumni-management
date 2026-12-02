@@ -57,6 +57,21 @@ router.post('/:id/apply', async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+router.patch('/:id', async (req, res, next) => {
+  try {
+    const opportunity = await Opportunity.findById(req.params.id);
+    if (!opportunity) return res.status(404).json({ message: 'Opportunity not found.' });
+    if (req.user.role !== 'admin' && (!opportunity.author || !opportunity.author.equals(req.user.id))) return res.status(403).json({ message: 'Only the posting alum can edit this post.' });
+    const allowed = ['title', 'company', 'description', 'location', 'workMode', 'employmentType', 'date', 'capacity', 'link', 'expiresAt'];
+    for (const field of allowed) if (field in req.body) opportunity[field] = req.body[field];
+    if (!opportunity.title?.trim() || !opportunity.company?.trim() || !opportunity.description?.trim()) return res.status(400).json({ message: 'Keep a title, organization, and description.' });
+    if (opportunity.type === 'office_visit' && new Date(opportunity.date) <= new Date()) return res.status(400).json({ message: 'A workplace visit needs a future date.' });
+    if (opportunity.capacity < opportunity.applications.length) return res.status(400).json({ message: 'Capacity cannot be lower than current responses.' });
+    await opportunity.save();
+    res.json(await opportunity.populate('author', 'name role company jobTitle graduationYear'));
+  } catch (error) { next(error); }
+});
+
 router.patch('/:id/applications/:applicationId', async (req, res, next) => {
   try {
     const opportunity = await Opportunity.findById(req.params.id);

@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const alumniSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   email: { type: String, unique: true, sparse: true, lowercase: true, trim: true },
+  enrollmentNumber: { type: String, trim: true, maxlength: 80, default: '' },
   role: { type: String, default: 'Alumni' },
   company: { type: String, default: '' },
   graduationYear: { type: Number },
@@ -26,5 +27,7 @@ const alumniSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 alumniSchema.index({ sourceKey: 1 }, { unique: true, sparse: true });
+alumniSchema.index({ department: 1, graduationYear: -1 });
+alumniSchema.index({ enrollmentNumber: 1 }, { sparse: true });
 
 export default mongoose.model('Alumni', alumniSchema);

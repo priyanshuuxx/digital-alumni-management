@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import { settings } from '../models/Institution.js';
 import Alumni from '../models/Alumni.js';
 import { databaseReady, requireAuth } from '../middleware/auth.js';
 import { jwtSecret, secureCookies } from '../config/settings.js';
@@ -11,10 +12,12 @@ import { digestToken, sendAccountLink, validToken } from '../services/accountTok
 const router = Router();
 const safeUser = (user) => ({
   id: user.id, name: user.name, email: user.email, role: user.role,
-  graduationYear: user.graduationYear, department: user.department,
+  program: user.program, graduationYear: user.graduationYear, department: user.department,
   institution: user.institution, verificationStatus: user.role === 'alumni' && ['not_required', undefined, null].includes(user.verificationStatus) ? 'verified' : (user.verificationStatus || 'not_required'), verificationNote: user.verificationNote,
   company: user.company, jobTitle: user.jobTitle, employmentSector: user.employmentSector, location: user.location,
+  desiredSkills:user.desiredSkills, targetRole:user.targetRole, mentorshipTopics:user.mentorshipTopics,
   bio: user.bio, skills: user.skills, careerInterests: user.careerInterests, careerJourney: user.careerJourney, openToMentoring: user.openToMentoring,
+  mentorSlots:user.mentorSlots,offerReferrals:user.offerReferrals,showDirectoryEmail:user.showDirectoryEmail,receiveNotifications:user.receiveNotifications,hasPhoto:user.hasPhoto,
   openToWork: user.openToWork,
   emailVerified: Boolean(user.emailVerifiedAt),
 });
@@ -30,20 +33,23 @@ router.post('/register', databaseReady, async (req, res, next) => {
     const normalizedEmail = normalizeEmail(email);
     if (!validEmail(normalizedEmail)) return res.status(400).json({ message: 'Enter a valid email address.' });
     if (!validPassword(password)) return res.status(400).json({ message: passwordHint });
+    const config = await settings();
+    const program = req.body.program || '';
+    if (!config.departments.includes(department) || (config.programs.length && !config.programs.includes(program)) || typeof program !== 'string' || program.length > 80 || (config.batches.length && !config.batches.includes(Number(graduationYear)))) return res.status(400).json({ message: 'Choose an available department, program and graduation batch.' });
     const year = Number(graduationYear);
     const currentYear = new Date().getFullYear();
     if (typeof department !== 'string' || department.trim().length < 2) return res.status(400).json({ message: 'Choose your department.' });
-    if (typeof enrollmentNumber !== 'string' || ((requestedRole === 'student' || enrollmentNumber.trim()) && enrollmentNumber.trim().length < 2)) return res.status(400).json({ message: 'Enter your enrollment number.' });
+    if (typeof enrollmentNumber !== 'string' || ((requestedRole === 'student' || config.alumniEnrollment || enrollmentNumber.trim()) && enrollmentNumber.trim().length < 2)) return res.status(400).json({ message: 'Enter your enrollment number.' });
     if (!Number.isInteger(year) || (requestedRole === 'student' ? year < currentYear || year > currentYear + 10 : year < 1950 || year > currentYear)) return res.status(400).json({ message: requestedRole === 'student' ? 'Enter a valid expected graduation year.' : 'Enter a valid graduation year.' });
-    if (requestedRole === 'alumni' && (typeof institution !== 'string' || institution.trim().length < 2)) return res.status(400).json({ message: 'Enter the institution where you graduated.' });
+    if (!config.name && requestedRole === 'alumni' && (typeof institution !== 'string' || institution.trim().length < 2)) return res.status(400).json({ message: 'Enter the institution where you graduated.' });
     if (await User.exists({ email: normalizedEmail })) return res.status(409).json({ message: 'An account with this email already exists.' });
     const user = await User.create({
       name: name.trim(), email: normalizedEmail, passwordHash: await bcrypt.hash(password, 12),
-      role: requestedRole,
+      role: requestedRole, program,
       graduationYear: graduationYear ? Number(graduationYear) : undefined,
-      institution: typeof institution === 'string' ? institution.trim().slice(0, 160) : '',
+      institution: config.name || (typeof institution === 'string' ? institution.trim().slice(0, 160) : ''),
       enrollmentNumber: typeof enrollmentNumber === 'string' ? enrollmentNumber.trim().slice(0, 80) : '',
-      verificationStatus: requestedRole === 'alumni' ? 'pending' : 'not_required',
+      verificationStatus: requestedRole === 'alumni' || config.studentReview ? 'pending' : 'not_required',
       department: typeof department === 'string' ? department.trim().slice(0, 80) : '',
       company: typeof company === 'string' ? company.trim().slice(0, 120) : '',
       jobTitle: typeof jobTitle === 'string' ? jobTitle.trim().slice(0, 120) : '',
@@ -54,7 +60,7 @@ router.post('/register', databaseReady, async (req, res, next) => {
         await Alumni.updateOne({ email: user.email }, { $setOnInsert: {
           email: user.email, name: user.name, role: user.jobTitle || 'Alumni', company: user.company,
           graduationYear: user.graduationYear, institution: user.institution, department: user.department,
-          location: user.location, status: 'Pending', recordOrigin: 'manual',
+          enrollmentNumber: user.enrollmentNumber, location: user.location, status: 'Pending', recordOrigin: 'manual',
         } }, { upsert: true, runValidators: true });
       } catch {
         // Approval can synchronize the directory from the canonical account.
@@ -72,6 +78,7 @@ router.post('/login', databaseReady, async (req, res, next) => {
     const password = typeof req.body.password === 'string' ? req.body.password : '';
     const user = await User.findOne({ email }).select('+passwordHash');
     if (!user || Buffer.byteLength(password) > 512 || !(await bcrypt.compare(password, user.passwordHash))) return res.status(401).json({ message: 'Email or password is incorrect.' });
+    if (user.suspended) return res.status(403).json({message:'Your account is suspended. Contact your institution.'});
     if (req.body.role && user.role !== req.body.role) return res.status(403).json({ message: `This account is registered as ${user.role}. Choose that account type to sign in.` });
     res.cookie('alumni_session', signSession(user), cookieOptions()).json({ user: safeUser(user), emailVerificationEnabled: Boolean(req.app.locals.mail) });
   } catch (error) { next(error); }
@@ -90,12 +97,17 @@ router.post('/presence', databaseReady, requireAuth, async (req, res, next) => {
 
 router.patch('/me', databaseReady, requireAuth, async (req, res, next) => {
   try {
-    const allowed = ['name', 'graduationYear', 'department', 'company', 'jobTitle', 'employmentSector', 'location', 'bio', 'skills', 'careerInterests', 'careerJourney', 'openToMentoring', 'openToWork'];
+    for (const key of ['offerReferrals','openToMentoring','openToWork','showDirectoryEmail','receiveNotifications']) {
+      if(key in req.body && typeof req.body[key]!=='boolean')return res.status(400).json({message:'Invalid profile preference.'});
+    }
+    if(req.body.offerReferrals && (req.user.role!=='alumni'||['pending','rejected'].includes(req.user.verificationStatus)))return res.status(403).json({message:'Verification is required to offer referrals.'});
+    if('mentorSlots' in req.body && (req.user.role!=='alumni'||!Array.isArray(req.body.mentorSlots)||req.body.mentorSlots.length>50||req.body.mentorSlots.some(v=>typeof v!=='string'||!Number.isFinite(Date.parse(v)))))return res.status(400).json({message:'Provide up to 50 appointment dates.'});
+    const allowed = ['mentorSlots','offerReferrals','showDirectoryEmail','receiveNotifications','name', 'graduationYear', 'department', 'company', 'jobTitle', 'employmentSector', 'location', 'bio', 'targetRole','desiredSkills','mentorshipTopics','skills', 'careerInterests', 'careerJourney', 'openToMentoring', 'openToWork'];
     if (req.user.role === 'alumni' && ['pending', 'rejected'].includes(req.user.verificationStatus) && (req.body.openToMentoring === true || req.body.openToWork === true)) return res.status(403).json({ message: 'Your alumni profile must be verified before enabling these features.' });
     if ('careerJourney' in req.body && req.user.role !== 'alumni') return res.status(403).json({ message: 'Only alumni can publish a career journey.' });
     if ('careerJourney' in req.body && (!Array.isArray(req.body.careerJourney) || req.body.careerJourney.length > 12 || req.body.careerJourney.some((step) => !step || typeof step !== 'object' || !Number.isInteger(Number(step.year)) || Number(step.year) < 1950 || Number(step.year) > new Date().getFullYear() + 1 || typeof step.title !== 'string' || step.title.trim().length < 2))) return res.status(400).json({ message: 'Career journey steps need a valid year and role title (up to 12 steps).' });
     for (const key of allowed) if (key in req.body) {
-      if (key === 'skills' || key === 'careerInterests') req.user[key] = Array.isArray(req.body[key]) ? req.body[key].slice(0, 20).map((value) => typeof value === 'string' && value.trim().slice(0, key === 'skills' ? 40 : 60)).filter(Boolean) : [];
+      if (['skills','careerInterests','desiredSkills','mentorshipTopics'].includes(key)) req.user[key] = Array.isArray(req.body[key]) ? req.body[key].slice(0, 20).map((value) => typeof value === 'string' && value.trim().slice(0, key === 'skills' ? 40 : 60)).filter(Boolean) : [];
       else if (key === 'careerJourney') req.user[key] = req.body[key].slice(0, 12).map((step) => ({ year: Number(step.year), title: step.title.trim().slice(0, 120), company: String(step.company || '').trim().slice(0, 120), description: String(step.description || '').trim().slice(0, 300), skills: Array.isArray(step.skills) ? step.skills.slice(0, 12).map((value) => String(value).trim().slice(0, 40)).filter(Boolean) : [] }));
       else req.user[key] = req.body[key];
     }
@@ -123,6 +135,18 @@ router.patch('/password', databaseReady, requireAuth, async (req, res, next) => 
     if (!updated) return res.status(409).json({ message: 'Password changed in another request. Sign in again.' });
     res.cookie('alumni_session', signSession(updated), cookieOptions()).json({ message: 'Password updated.' });
   } catch (error) { next(error); }
+});
+
+router.post('/resubmit',databaseReady,requireAuth,async(req,res,next)=>{
+  try{
+    const {institution,enrollmentNumber}=req.body;
+    const config=await settings();
+    const name=config.name || institution;
+    if(typeof name!=='string'||name.trim().length<2||name.length>160||typeof enrollmentNumber!=='string'||enrollmentNumber.length>80||((config.alumniEnrollment||req.user.role==='student')&&!enrollmentNumber.trim()))return res.status(400).json({message:'Check institution and enrollment details.'});
+    const user=await User.findOneAndUpdate({_id:req.user.id,verificationStatus:'rejected'},{$set:{institution:name.trim(),enrollmentNumber:enrollmentNumber.trim(),verificationStatus:'pending',verificationNote:''},$push:{verificationHistory:{decision:'resubmitted'}}},{new:true});
+    if(!user)return res.status(409).json({message:'Only rejected requests can be resubmitted.'});
+    res.json({user:safeUser(user)});
+  }catch(error){next(error);}
 });
 
 function sendLink(mail, user, purpose) {

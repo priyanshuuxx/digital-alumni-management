@@ -4,13 +4,17 @@ import User from '../models/User.js';
 import { requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
-const editableFields = ['name', 'email', 'role', 'company', 'graduationYear', 'cohort', 'institution', 'location', 'avatar', 'status', 'bio', 'skills', 'openToMentoring', 'openToWork'];
+const editableFields = ['name', 'email', 'enrollmentNumber', 'department', 'role', 'company', 'graduationYear', 'cohort', 'institution', 'location', 'avatar', 'status', 'bio', 'skills', 'openToMentoring', 'openToWork'];
 const editableData = (body) => Object.fromEntries(editableFields.filter((key) => key in body).map((key) => [key, body[key]]));
 
 router.get('/', async (req, res, next) => {
   try {
     const { search = '', year, department, status } = req.query;
+    if (Object.values(req.query).some(v=>typeof v!=='string')) return res.status(400).json({message:'Invalid directory filter.'});
     const filter = {};
+    if(req.query.saved==='true')filter._id={$in:req.user.savedAlumni};
+    if(req.query.location)filter.location=req.query.location;
+    if(req.query.mentors==='true')filter.openToMentoring=true;
     const safeSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 100);
     if (safeSearch) filter.$or = [
       { name: { $regex: safeSearch, $options: 'i' } },
@@ -18,21 +22,37 @@ router.get('/', async (req, res, next) => {
       { company: { $regex: safeSearch, $options: 'i' } },
       { role: { $regex: safeSearch, $options: 'i' } },
       { institution: { $regex: safeSearch, $options: 'i' } },
+      { skills: { $regex: safeSearch, $options:'i' } },
+      { location: { $regex: safeSearch, $options:'i' } },
       { cohort: { $regex: safeSearch, $options: 'i' } },
     ];
     if (year) filter.graduationYear = Number(year);
     if (department) filter.department = department;
     if (status) filter.status = status;
-    const people = await Alumni.find(filter).sort({ name: 1 }).limit(1000);
+    const paged = req.query.page !== undefined;
+    const page=Number(req.query.page || 1),size=Number(req.query.size || 6);
+    if(!Number.isSafeInteger(page)||page<1||page>1000000||!Number.isInteger(size)||size<1||size>100)return res.status(400).json({message:'Invalid page or page size.'});
+    const sort=['name','graduationYear','company','department','location'].includes(req.query.sort)?req.query.sort:'name';
+    const [people,total]=await Promise.all([Alumni.find(filter).sort({[sort]:req.query.direction==='desc'?-1:1,_id:1}).skip(paged?(page-1)*size:0).limit(paged?size:1000),paged?Alumni.countDocuments(filter):null]);
     const emails = people.map((person) => person.email).filter(Boolean);
     const accounts = emails.length ? await User.find({ role: 'alumni', email: { $in: emails } }).select('_id email lastSeen verificationStatus') : [];
     const accountsByEmail = new Map(accounts.filter((account) => !['pending', 'rejected'].includes(account.verificationStatus)).map((account) => [account.email, account]));
     const onlineCutoff = Date.now() - 2 * 60 * 1000;
-    res.json(people.map((person) => {
+    const rows=people.map((person) => {
       const account = accountsByEmail.get(person.email);
       return { ...person.toObject(), userId: account?.id || null, isOnline: Boolean(account?.lastSeen && account.lastSeen.getTime() >= onlineCutoff) };
-    }));
+    });
+    res.json(paged?{rows,total,page,size}:rows);
   } catch (error) { next(error); }
+});
+
+router.get('/summary',async(_req,res,next)=>{
+  try{
+    const [groups,years,departments,samples]=await Promise.all([
+      Alumni.aggregate([{$group:{_id:'$status',count:{$sum:1}}}]),Alumni.distinct('graduationYear'),Alumni.distinct('department'),Alumni.countDocuments({recordOrigin:'sample'})
+    ]);
+    res.json({total:groups.reduce((n,g)=>n+g.count,0),counts:Object.fromEntries(groups.map(g=>[g._id,g.count])),years:years.filter(Boolean).sort((a,b)=>b-a),departments:departments.filter(Boolean).sort(),samples});
+  }catch(error){next(error);}
 });
 
 router.delete('/sample-data', requireAdmin, async (_req, res, next) => {
@@ -42,20 +62,42 @@ router.delete('/sample-data', requireAdmin, async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post('/import', requireAdmin, async (req, res, next) => {
+router.post(['/import','/import/preview'], requireAdmin, async (req, res, next) => {
   try {
-    if (!Array.isArray(req.body.records) || req.body.records.length === 0) return res.status(400).json({ message: 'Choose a CSV with alumni records to import.' });
-    if (req.body.records.length > 500) return res.status(413).json({ message: 'Import up to 500 records at a time.' });
-    const imported = []; const errors = [];
-    for (const [index, source] of req.body.records.entries()) {
-      const record = editableData(source || {});
-      record.recordOrigin = 'import';
-      if (!record.name || !record.email || !record.graduationYear) { errors.push({ row: index + 2, message: 'Name, email, and graduation year are required.' }); continue; }
-      try { imported.push(await Alumni.create(record)); }
-      catch (error) { errors.push({ row: index + 2, message: error.code === 11000 ? 'Email already exists.' : error.name === 'ValidationError' ? 'One or more profile fields are invalid.' : 'Could not save this row.' }); }
+    const records = req.body.records;
+    if (!Array.isArray(records) || !records.length || records.length > 500) return res.status(400).json({message:'Provide between 1 and 500 rows.'});
+    const normalized = value => String(value || '').trim().toLowerCase().replace(/\s+/g,' ');
+    const identity = row => [normalized(row.name),row.graduationYear,normalized(row.department)].join('|');
+    const emails = records.map(row=>normalized(row?.email));
+    const years = records.map(row=>Number(row?.graduationYear)).filter(Number.isInteger);
+    const enrollmentNumbers = records.map(row => normalized(row?.enrollmentNumber)).filter(Boolean);
+    const existing = await Alumni.find({$or:[{email:{$in:emails}},{graduationYear:{$in:years}},{enrollmentNumber:{$in:enrollmentNumbers}}]}).select('email enrollmentNumber name department graduationYear').lean();
+    const seenEmails = new Set(existing.map(row=>normalized(row.email)));
+    const seenEnrollmentNumbers = new Set(existing.map(row => normalized(row.enrollmentNumber)).filter(Boolean));
+    const seenPeople = new Set(existing.map(identity));
+    const ready = [], errors = [];
+    for (const [index,source] of records.entries()) {
+      const row = index+2, record = editableData(source && typeof source==='object' ? source : {});
+      record.email=normalized(record.email);
+      record.graduationYear=Number(record.graduationYear);
+      record.recordOrigin='import';
+      let message;
+      if(typeof record.name!=='string' || !record.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(record.email) || !Number.isInteger(record.graduationYear) || record.graduationYear<1950 || record.graduationYear>2100) message='Invalid name, email, or graduation year.';
+      else if(seenEmails.has(record.email)) message='Duplicate email.';
+      else if(record.enrollmentNumber && seenEnrollmentNumbers.has(normalized(record.enrollmentNumber))) message='Duplicate enrollment number.';
+      else if(seenPeople.has(identity(record))) message='Possible duplicate name, department and batch. Review manually.';
+      else if(new Alumni(record).validateSync()) message='Invalid profile fields.';
+      if(message) errors.push({row,message});
+      else {seenEmails.add(record.email);if(record.enrollmentNumber)seenEnrollmentNumbers.add(normalized(record.enrollmentNumber));seenPeople.add(identity(record));ready.push({row,record});}
     }
-    res.status(201).json({ imported: imported.length, skipped: errors.length, errors: errors.slice(0, 30) });
-  } catch (error) { next(error); }
+    if(req.path.endsWith('/preview')) return res.json({ready:ready.map(({row,record})=>({row,name:record.name,email:record.email})),errors});
+    let imported=0;
+    for(const {row,record} of ready) {
+      try {await Alumni.create(record);imported++;}
+      catch(error){if(error.code!==11000)throw error;errors.push({row,message:'Duplicate email.'});}
+    }
+    res.status(201).json({imported,skipped:errors.length,errors});
+  } catch(error){next(error);}
 });
 
 router.get('/saved', async (req, res, next) => {

@@ -1,3 +1,4 @@
+import { localMongo } from './config/localMongo.js';
 import 'dotenv/config';
 import readline from 'node:readline';
 import mongoose from 'mongoose';
@@ -34,7 +35,7 @@ const askSecret = (question) => new Promise((resolve) => {
 });
 
 try {
-  await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+  await mongoose.connect(localMongo(process.env.MONGODB_URI), { serverSelectionTimeoutMS: 10000 });
   const name = await ask('Administrator full name: ');
   const email = (await ask('Administrator email: ')).toLowerCase();
   const password = await askSecret('Password (10+ chars, upper/lower/number): ');

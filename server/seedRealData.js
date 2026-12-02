@@ -1,3 +1,4 @@
+import { localMongo } from './config/localMongo.js';
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import Alumni from './models/Alumni.js';
@@ -50,7 +51,7 @@ async function ensureEmailIndexAllowsPublicProfiles() {
 
 async function seed() {
   if (!process.env.MONGODB_URI) throw new Error('Set MONGODB_URI in .env before seeding.');
-  await mongoose.connect(process.env.MONGODB_URI);
+  await mongoose.connect(localMongo(process.env.MONGODB_URI));
   await ensureEmailIndexAllowsPublicProfiles();
 
   let alumniAdded = 0;

@@ -19,8 +19,10 @@ export default defineConfig({
   use: { baseURL, channel: process.env.PLAYWRIGHT_CHROME === '1' ? 'chrome' : undefined },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 960 } } },
-    { name: 'tablet', use: { viewport: { width: 820, height: 1180 } } },
-    { name: 'mobile', use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+    { name: 'laptop', use: {viewport:{width:1024,height:800}} },
+    { name: 'large-mobile', use: {viewport:{width:430,height:920}} },
+    { name: 'tablet', use: { viewport: { width: 768, height: 1180 } } },
+    { name: 'mobile', use: { viewport: { width: 375, height: 844 }, isMobile: true, hasTouch: true } },
   ],
   webServer: {
     command: 'npm run build -- --outDir node_modules/.browser-build && npm exec concurrently -- --kill-others "npm run start" "npm exec vite -- preview --host localhost --outDir node_modules/.browser-build"',

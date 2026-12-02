@@ -1,3 +1,4 @@
+import { localMongo } from '../server/config/localMongo.js';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -17,7 +18,7 @@ const inbox = [];
 let server, base, student, alumnus, admin;
 
 before(async () => {
-  await mongoose.connect(process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017', { dbName, serverSelectionTimeoutMS: 5000 });
+  await mongoose.connect(localMongo(process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017'), { dbName, serverSelectionTimeoutMS: 5000 });
   await Promise.all([User.init(), Alumni.init()]);
   server = createApp({ mail: { send: async (message) => { inbox.push(message); } } }).listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -128,4 +129,71 @@ test('verification and recovery links are one-time and password reset revokes se
   assert.equal(changed.status, 200);
   assert.equal((await request('/auth/me', { cookie: login.cookie })).status, 401);
   assert.equal((await request('/auth/me', { cookie: changed.cookie })).status, 200);
+});
+
+test('single institution configuration persists and governs registration and student review', async () => {
+  const config = (await request('/institution')).body;
+  const policy = {...config, name:'Example College', departments:['Design'], programs:['BDes'], batches:[new Date().getFullYear()], studentReview:true, alumniEnrollment:true};
+  assert.equal((await request('/institution',{method:'PUT',cookie:alumnus.cookie,body:policy})).status,403);
+  assert.equal((await request('/institution',{method:'PUT',cookie:admin.cookie,body:policy})).status,200);
+  assert.equal((await request('/institution')).body.name,'Example College');
+  const profile = {name:'Review Student',email:'review@example.test',password,graduationYear:policy.batches[0],department:'Design',enrollmentNumber:'EX-01',program:'BDes'};
+  assert.equal((await request('/auth/register',{method:'POST',body:{...profile,program:'Invalid'}})).status,400);
+  const member = await request('/auth/register',{method:'POST',body:profile});
+  assert.equal(member.status,201);
+  assert.equal(member.body.user.verificationStatus,'pending');
+  assert.equal((await request('/dashboard',{cookie:member.cookie})).status,403);
+  assert.equal((await request('/users/'+member.body.user.id+'/verification',{method:'PATCH',cookie:admin.cookie,body:{decision:'verified'}})).status,200);
+  assert.equal((await request('/dashboard',{cookie:member.cookie})).status,200);
+});
+
+test('accepted connections belong to their participants and audit history is administrator-only', async () => {
+  const who = await request('/auth/login',{method:'POST',body:{email:'student@example.test',password:'ChangedExample1'}});
+  await User.updateOne({_id:alumnus.body.user.id},{$set:{verificationStatus:'verified'}});
+  const made=await request('/connections',{method:'POST',cookie:who.cookie,body:{userId:alumnus.body.user.id}});
+  assert.equal(made.status,201);
+  const path='/connections/'+made.body._id;
+  assert.equal((await request(path,{method:'PATCH',cookie:who.cookie})).status,404);
+  assert.equal((await request(path,{method:'PATCH',cookie:alumnus.cookie})).body.status,'accepted');
+  assert.equal((await request(path,{method:'DELETE',cookie:who.cookie})).status,200);
+  assert.equal((await request('/audit-logs',{cookie:who.cookie})).status,403);
+  assert.ok((await request('/audit-logs?resource=institution',{cookie:admin.cookie})).body.total>=1);
+});
+
+test('mentor scoring and scheduling honor profile alignment and conflicting reservations', async () => {
+  const {scoreMentor}=await import('../server/services/mentorScore.js');
+  const studentProfile={skills:['React.js'], desiredSkills:[],careerInterests:['engineer'],targetRole:'', mentorshipTopics:['Design'],department:'Design'};
+  const mentorProfile={skills:['ReactJS'],jobTitle:'Software engineer',employmentSector:'Software',mentorshipTopics:['Design'],department:'Design',openToMentoring:true};
+  assert.equal(scoreMentor(studentProfile,mentorProfile).matchScore,100);
+  const requests=await MentorshipRequest.find({mentor:alumnus.body.user.id});
+  const scheduledAt=new Date(Date.now()+86400000).toISOString();
+  for(const row of requests)assert.equal((await request('/mentorship/requests/'+row.id,{method:'PATCH',cookie:alumnus.cookie,body:{status:'Accepted'}})).status,200);
+  const results=await Promise.all(requests.map(row=>request('/mentorship/requests/'+row.id,{method:'PATCH',cookie:alumnus.cookie,body:{status:'Scheduled',scheduledAt}})));
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+});
+
+test('CSV preview is read-only and document access is checked for each reader',async()=>{
+  const record={name:'Example Graduate',email:'csv@example.test',graduationYear:2020,department:'Design'};
+  const batch={method:'POST',cookie:admin.cookie,body:{records:[record,record]}};
+  const preview=await request('/alumni/import/preview',batch);
+  assert.equal(preview.body.ready.length,1);
+  assert.equal(preview.body.errors.length,1);
+  assert.equal(await Alumni.countDocuments({email:record.email}),0);
+  assert.equal((await request('/alumni/import',batch)).body.imported,1);
+  const upload=await fetch(base+'/api/v1/documents/verification',{method:'PUT',headers:{Cookie:alumnus.cookie,'Content-Type':'application/pdf'},body:'%PDF-1.4\n%%EOF'});
+  assert.equal(upload.status,200);
+  const path='/documents/'+alumnus.body.user.id+'/verification';
+  assert.equal((await request(path,{cookie:alumnus.cookie})).status,403);
+  const download=await fetch(base+'/api/v1'+path,{headers:{Cookie:admin.cookie}});
+  assert.equal(download.headers.get('content-type'),'application/pdf');
+  assert.match(await download.text(),/^%PDF/);
+});
+
+test('directory sorts and paginates matching records and skill comparison normalizes aliases',async()=>{
+  const result=await request('/alumni?page=1&size=1&search=Example',{cookie:admin.cookie});
+  assert.equal(result.status,200);assert.equal(result.body.rows.length,1);assert.ok(result.body.total>=1);
+  await User.updateOne({_id:alumnus.body.user.id},{skills:['React.js','MongoDB']});
+  await User.updateOne({_id:admin.body.user.id},{skills:['ReactJS','CSS']});
+  const comparison=await request('/career/compare/'+alumnus.body.user.id,{cookie:admin.cookie});
+  assert.deepEqual(comparison.body,{matching:['reactjs'],missing:['mongodb'],additional:['css'],percent:50});
 });

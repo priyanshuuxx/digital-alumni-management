@@ -33,6 +33,19 @@ router.post('/:id/rsvp', async (req, res, next) => {
     res.json(joined);
   } catch (error) { next(error); }
 });
+router.patch('/:id', async (req, res, next) => {
+  try {
+    const event = await Event.findById(req.params.id);
+    if (!event) return res.status(404).json({ message: 'Event not found.' });
+    if (req.user.role !== 'admin' && !event.createdBy?.equals(req.user.id)) return res.status(403).json({ message: 'Only the event owner can edit it.' });
+    const allowed = ['title', 'description', 'date', 'format', 'location', 'capacity'];
+    for (const field of allowed) if (field in req.body) event[field] = req.body[field];
+    if (!event.title?.trim() || !event.date || new Date(event.date) <= new Date()) return res.status(400).json({ message: 'Keep a title and future event date.' });
+    if (event.capacity < event.attendees.length) return res.status(400).json({ message: 'Capacity cannot be lower than current attendance.' });
+    await event.save();
+    res.json(event);
+  } catch (error) { next(error); }
+});
 router.delete('/:id', async (req, res, next) => {
   try {
     const event = await Event.findById(req.params.id);

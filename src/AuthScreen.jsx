@@ -1,11 +1,11 @@
+import { useInstitution } from './Institution.jsx';
 import { useState } from 'react';
 import { Eye, EyeOff, GraduationCap } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import campus from './assets/medi-caps-campus.webp';
+import alumniNetwork from './assets/alumni-network-hero.jpg';
 import { api, requestError } from './services/api.js';
 
 const roles = [['student', 'Student'], ['alumni', 'Alumni'], ['admin', 'Administrator']];
-const departments = ['Computer Science', 'Information Technology', 'Electronics', 'Mechanical', 'Business', 'Design', 'Engineering', 'Psychology', 'Arts & Humanities', 'Other'];
 const emptyForm = { name: '', email: '', password: '', role: 'student', graduationYear: '', department: '', institution: '', enrollmentNumber: '', company: '', jobTitle: '' };
 const copy = {
   login: ['Sign in', 'Use your portal account to access your dashboard.'],
@@ -16,6 +16,8 @@ const copy = {
 };
 
 export default function AuthScreen({ mode, initialMessage = '', onAuthenticated, token }) {
+  const {config,error:settingsError,load} = useInstitution();
+  const departments = config?.departments || [];
   const [form, setForm] = useState(emptyForm);
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,9 +63,9 @@ export default function AuthScreen({ mode, initialMessage = '', onAuthenticated,
 
   return <div className="auth-shell portal-auth">
     <aside className="portal-auth-story">
-      <img src={campus} alt="Main academic block at Medi-Caps University" />
-      <div className="portal-auth-brand"><GraduationCap size={24} /> Digital Alumni Portal</div>
-      <a className="portal-photo-credit" href="https://commons.wikimedia.org/wiki/File:Main_block1.jpg">Medi-Caps University · Medicapsweb, CC BY-SA 4.0</a>
+      <img src={alumniNetwork} alt="University students collaborating together" />
+      <div className="portal-auth-brand">{config?.logo ? <img style={{position:'static',width:28,height:28,objectFit:'contain'}} alt="" src={config.logo}/> : <GraduationCap size={24} />} {config?.name || 'Digital Alumni Management'}</div>
+      <a className="portal-photo-credit" href="https://unsplash.com/license" target="_blank" rel="noreferrer">Photo by Mikael Kristenson · Unsplash License</a>
     </aside>
     <main className="portal-auth-panel">
       <Link className="portal-auth-home" to="/">Back to community home</Link>
@@ -74,6 +76,7 @@ export default function AuthScreen({ mode, initialMessage = '', onAuthenticated,
           <Link to="/login" aria-current={login ? 'page' : undefined}>Sign in</Link>
           <Link to="/register" aria-current={register ? 'page' : undefined}>Register</Link>
         </nav>}
+        {register && settingsError && <p role="alert">{settingsError} <button onClick={load}>Retry</button></p>}
         {error && <div className="auth-alert" role="alert">{error}</div>}
         {notice ? <div className="portal-auth-notice" role="status">{notice}</div> :
           (mode === 'reset' || mode === 'verify') && !token ? <div className="auth-alert" role="alert">Open the complete link from your email.</div> :
@@ -86,13 +89,14 @@ export default function AuthScreen({ mode, initialMessage = '', onAuthenticated,
             {register && <label className="form-field">Full name<input autoComplete="name" required minLength={2} maxLength={80} value={form.name} onChange={set('name')} /></label>}
             {(rolePicker || mode === 'forgot') && <label className="form-field">Email address<input type="email" required autoComplete="email" maxLength={254} value={form.email} onChange={set('email')} /></label>}
             {register && <>
+              {config?.programs.length > 0 && <label className="form-field">Academic program<select required value={form.program || ''} onChange={set('program')}><option value="">Choose a program</option>{config.programs.map(p=><option key={p}>{p}</option>)}</select></label>}
               <div className="auth-row">
-                <label className="form-field">{alumni ? 'Graduation year' : 'Expected graduation year'}<input required type="number" min={alumni ? 1950 : year} max={alumni ? year : year + 10} value={form.graduationYear} onChange={set('graduationYear')} /></label>
+                <label className="form-field">{alumni ? 'Graduation year' : 'Expected graduation year'}{config?.batches.length ? <select required value={form.graduationYear} onChange={set('graduationYear')}><option value="">Choose a batch</option>{config.batches.filter(n=>alumni?n<=year:n>=year).map(n=><option key={n}>{n}</option>)}</select> : <input required type="number" min={alumni ? 1950 : year} max={alumni ? year : year + 10} value={form.graduationYear} onChange={set('graduationYear')} />}</label>
                 <label className="form-field">Department<select required value={form.department} onChange={set('department')}><option value="">Choose a department</option>{departments.map((name) => <option key={name}>{name}</option>)}</select></label>
               </div>
               <div className="auth-row">
-                <label className="form-field">{alumni ? 'Former enrollment number (optional)' : 'Enrollment number'}<input required={!alumni} maxLength={80} value={form.enrollmentNumber} onChange={set('enrollmentNumber')} /></label>
-                {alumni && <label className="form-field">Institution<input required minLength={2} maxLength={160} value={form.institution} onChange={set('institution')} /></label>}
+                <label className="form-field">{alumni ? (config?.alumniEnrollment ? 'Former enrollment number' : 'Former enrollment number (optional)') : 'Enrollment number'}<input required={!alumni || config?.alumniEnrollment} maxLength={80} value={form.enrollmentNumber} onChange={set('enrollmentNumber')} /></label>
+                {alumni && !config?.name && <label className="form-field">Institution<input required minLength={2} maxLength={160} value={form.institution} onChange={set('institution')} /></label>}
               </div>
               {alumni && <>
                 <div className="auth-row">
@@ -114,7 +118,7 @@ export default function AuthScreen({ mode, initialMessage = '', onAuthenticated,
               {newPassword && <small id="password-help">Use at least 10 characters with uppercase, lowercase, and a number.</small>}
             </div>}
             {login && <Link className="portal-auth-link" to="/forgot-password">Forgot password?</Link>}
-            <button className="auth-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'forgot' ? 'Send reset link' : copy[mode][0].replace('?', '')}</button>
+            <button className="auth-submit" type="submit" disabled={busy || (register && !config)}>{busy ? 'Please wait…' : mode === 'forgot' ? 'Send reset link' : copy[mode][0].replace('?', '')}</button>
           </form>}
         {!rolePicker && <Link className="portal-auth-link portal-auth-return" to="/login">Back to sign in</Link>}
       </section>

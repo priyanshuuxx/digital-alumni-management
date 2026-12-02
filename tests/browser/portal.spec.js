@@ -1,3 +1,4 @@
+import { localMongo } from '../../server/config/localMongo.js';
 import { test, expect } from '@playwright/test';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
@@ -37,7 +38,7 @@ test('authentication and dashboard remain usable at this viewport', async ({ pag
 test('alumni and administrator sign in to separate dashboards', async ({ page }, { project }) => {
   const database = process.env.BROWSER_TEST_DB;
   if (!/^alumni_browser_[a-f0-9]{32}$/.test(database || '')) throw new Error('Expected a generated browser test database.');
-  await mongoose.connect(process.env.BROWSER_TEST_MONGO, { dbName: database });
+  await mongoose.connect(localMongo(process.env.BROWSER_TEST_MONGO), { dbName: database });
   const passwordHash = await bcrypt.hash(password, 12);
   const alumniEmail = `alumni-${project.name}@example.test`;
   const adminEmail = `admin-${project.name}@example.test`;
@@ -62,12 +63,22 @@ test('alumni and administrator sign in to separate dashboards', async ({ page },
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
   await expect(page.getByRole('heading', { name: 'Alumni by department' })).toBeVisible();
+  await page.goto('/workspace/institution');
+  const institution = page.getByLabel('Institution name', {exact:true});
+  await institution.fill('Fictional College');
+  await page.getByRole('button', {name:'Save settings'}).click();
+  await expect(page.getByRole('status')).toContainText('saved');
+  await page.reload();
+  await expect(institution).toHaveValue('Fictional College');
+  await institution.fill('');
+  await page.getByRole('button', {name:'Save settings'}).click();
+  await expect(page.getByRole('status')).toContainText('saved');
 });
 
 test('public access screens show validation feedback and handle unknown routes', async ({ page }, testInfo) => {
   await page.goto('/login');
-  await expect(page.getByAltText('Main academic block at Medi-Caps University')).toBeVisible();
-  expect(await page.getByAltText('Main academic block at Medi-Caps University').evaluate((image) => image.decode().then(() => image.naturalWidth))).toBeGreaterThan(0);
+  await expect(page.getByAltText('University students collaborating together')).toBeVisible();
+  expect(await page.getByAltText('University students collaborating together').evaluate((image) => image.decode().then(() => image.naturalWidth))).toBeGreaterThan(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('sign-in.png'), fullPage: true });
   await page.getByLabel('Email address').fill('missing@example.test');

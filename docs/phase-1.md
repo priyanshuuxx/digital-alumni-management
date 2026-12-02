@@ -70,19 +70,13 @@ React lazy-loads the dashboard after the current-account check. It requests a su
 1. Register as a student, reload the dashboard, open Account settings, and change the password.
 2. Register as an alumnus and verify the dashboard displays the pending status. Sign in as a provisioned administrator and open Alumni verification.
 3. Test invalid credentials, direct navigation to an administrator-only page from a student account, and sign-out.
-4. On an SMTP-configured test instance, request and follow a password reset link, then repeat with the same link to confirm it has expired. Verify an email address and check the status in Account settings.
+4. Using a loopback SMTP test sink and a fictional address, request and follow a password reset link, then repeat with the same link to confirm it has expired. Verify an email address and check the status in Account settings.
 5. Review the account forms and role dashboards at desktop, tablet, and mobile sizes with keyboard navigation.
 
-## Remaining phases
+## Current implementation
 
-| Phase | Review scope |
-| --- | --- |
-| 2 | Directory search and server pagination, expanded profiles, privacy preferences, uploads, verification history, resubmission, suspension/restoration, and user management. |
-| 3 | Weighted mentor matching and algorithm documentation, scheduling and concurrency, mentorship milestones, timeline and skill comparison, secure referral attachments and history. |
-| 4 | Connections and blocking, expanded bookmarks, messages and notifications, moderated jobs and events, atomic capacity and registrations. |
-| 5 | Recharts and filtered analytics, CSV preview and export, suspected duplicates, audit history and moderation. |
-| 6 | Full accessibility, performance and security review, related demo fixtures, remaining diagrams and screenshots, and Vercel/Render/Atlas deployment verification. |
+See the [feature implementation checklist](implementation-checklist.md), [API reference](api.md), and [architecture and interview guide](interview-guide.md) for later work.
 
 ## Campus image credit
 
-The authentication photo is [Main block1.jpg by Medicapsweb](https://commons.wikimedia.org/wiki/File:Main_block1.jpg), distributed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The portal uses a resized WebP with a navy overlay.
+The authentication screen uses a tree-lined campus walkway photographed by Shikha26.cstaff. The resized WebP and its display crop are available under the original license. [Original photograph](https://commons.wikimedia.org/wiki/File:IIT_Delhi_campus.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)

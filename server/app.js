@@ -5,6 +5,10 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import alumniRoutes from './routes/alumni.js';
+import documentRoutes from './routes/documents.js';
+import auditRoutes, {auditWrites} from './routes/audit.js';
+import connectionRoutes from './routes/connections.js';
+import institutionRoutes from './routes/institution.js';
 import authRoutes from './routes/auth.js';
 import eventRoutes from './routes/events.js';
 import mentorshipRoutes from './routes/mentorship.js';
@@ -32,7 +36,9 @@ export function createApp({ mail = createMailService() } = {}) {
     ? [clientOrigin]
     : [clientOrigin, `http://127.0.0.1:${clientPort}`];
   app.use(cors({ origin: allowedOrigins, credentials: true }));
-  app.use(express.json({ limit: '32kb' }));
+  // CSV imports are parsed in the browser and sent as JSON. Keep a bounded,
+  // application-wide limit large enough for the documented 500-row import.
+  app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
   const api = express.Router();
   app.use(['/api/v1', '/api'], api);
@@ -58,6 +64,9 @@ export function createApp({ mail = createMailService() } = {}) {
   });
   const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: 'draft-8', legacyHeaders: false, message: { message: 'Too many attempts. Please wait a few minutes and try again.' } });
   api.use(['/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password', '/auth/email-verification'], authLimiter);
+  api.use(auditWrites);
+  api.use('/audit-logs', databaseReady, requireAuth, requireAdmin, auditRoutes);
+  api.use('/institution', databaseReady, institutionRoutes);
   api.use('/auth', authRoutes);
   api.use('/alumni', databaseReady, requireAuth, alumniRoutes);
   api.use('/events', databaseReady, requireAuth, eventRoutes);
@@ -65,6 +74,8 @@ export function createApp({ mail = createMailService() } = {}) {
   api.use('/analytics', databaseReady, requireAuth, requireAdmin, analyticsRoutes);
   api.use('/notifications', databaseReady, requireAuth, notificationRoutes);
   api.use('/opportunities', databaseReady, requireAuth, opportunityRoutes);
+  api.use('/documents', databaseReady, requireAuth, documentRoutes);
+  api.use('/connections', databaseReady, requireAuth, connectionRoutes);
   api.use('/conversations', databaseReady, requireAuth, conversationRoutes);
   api.use('/users', databaseReady, requireAuth, userRoutes);
   api.use('/dashboard', databaseReady, requireAuth, dashboardRoutes);
